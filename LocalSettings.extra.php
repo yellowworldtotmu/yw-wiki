@@ -44,12 +44,21 @@ $wgGroupPermissions['user']['move'] = false;
 $wgGroupPermissions['*']['writeapi'] = false;
 $wgGroupPermissions['user']['writeapi'] = false;
 
+// Media changes are for administrators too.
+$wgGroupPermissions['user']['upload'] = false;
+$wgGroupPermissions['user']['reupload'] = false;
+$wgGroupPermissions['user']['reupload-shared'] = false;
+$wgGroupPermissions['user']['movefile'] = false;
+
 // Administrators keep every editing right, including API writes.
 $wgGroupPermissions['sysop']['edit'] = true;
 $wgGroupPermissions['sysop']['createpage'] = true;
 $wgGroupPermissions['sysop']['createtalk'] = true;
 $wgGroupPermissions['sysop']['move'] = true;
 $wgGroupPermissions['sysop']['writeapi'] = true;
+$wgGroupPermissions['sysop']['upload'] = true;
+$wgGroupPermissions['sysop']['reupload'] = true;
+$wgGroupPermissions['sysop']['movefile'] = true;
 
 $wgEnableUploads = true;
 $wgUseInstantCommons = true;

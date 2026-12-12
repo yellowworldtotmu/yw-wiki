@@ -3,7 +3,7 @@ FROM php:8.3-apache
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends \
 		git unzip libicu-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev \
-		libzip-dev libonig-dev libpq-dev lua5.1 python3-pygments \
+		libzip-dev libonig-dev lua5.1 python3-pygments ghostscript \
 	&& rm -rf /var/lib/apt/lists/* \
 	&& docker-php-ext-configure gd --with-jpeg --with-freetype \
 	&& docker-php-ext-install -j"$(nproc)" calendar intl mbstring gd zip opcache pdo_pgsql pgsql

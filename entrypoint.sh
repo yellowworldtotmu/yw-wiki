@@ -97,17 +97,38 @@ cat "$EXTRA" >>"$CONF"
 
 php maintenance/run.php update --quick
 
-echo "Creating the administrator accounts."
+user_exists() {
+	echo 'echo ( User::newFromName( getenv( "ADMIN_CHECK" ) )->getId() ? "yes" : "no" );' \
+		| ADMIN_CHECK="$1" php maintenance/run.php eval 2>/dev/null | grep -q yes
+}
+
+echo "Checking the administrator accounts."
 for u in $ADMINS; do
 	key="ADMIN_PASS_$(echo "$u" | tr '[:lower:]' '[:upper:]')"
 	pass="${!key:-}"
-	if [ -n "$pass" ]; then
-		php maintenance/createAndPromote.php --sysop --bureaucrat --interface-admin --force "$u" "$pass" >/dev/null
-		echo "  $u: ready"
+	if [ -z "$pass" ]; then
+		continue
+	fi
+	if user_exists "$u"; then
+		echo "  $u: exists"
+	else
+		php maintenance/createAndPromote.php --sysop --bureaucrat --interface-admin "$u" "$pass" >/dev/null
+		echo "  $u: created"
 	fi
 done
 
 chown -R www-data:www-data images cache
+
+cat > /etc/apache2/conf-available/yw-wiki-hardening.conf <<'CONF'
+<FilesMatch "^(composer\.(json|lock)|LocalSettings\.php)$">
+	Require all denied
+</FilesMatch>
+<Directory /var/www/html/images>
+	php_admin_flag engine off
+	Require all granted
+</Directory>
+CONF
+a2enconf yw-wiki-hardening >/dev/null
 
 sed -i "s/^Listen 80\$/Listen ${PORT}/" /etc/apache2/ports.conf
 sed -i "s/<VirtualHost \*:80>/<VirtualHost *:${PORT}>/" /etc/apache2/sites-enabled/000-default.conf
