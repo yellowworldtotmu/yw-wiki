@@ -1,5 +1,5 @@
-<?php
 // YW Wiki settings that are added to LocalSettings.php at container start.
+// This file is a PHP fragment: LocalSettings.php is already in PHP mode.
 
 $wgScriptPath = "";
 $wgResourceBasePath = $wgScriptPath;
