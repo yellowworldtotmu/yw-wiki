@@ -7,6 +7,7 @@ cd /var/www/html
 
 PORT="${PORT:-10000}"
 DB_PORT="${DB_PORT:-5432}"
+DB_SSL="${DB_SSL:-1}"
 CONF="/var/www/html/LocalSettings.php"
 EXTRA="/usr/local/share/mediawiki/LocalSettings.extra.php"
 ADMINS="yellowworld luma ziad goodguy1080 exyvt btreeg"
@@ -18,23 +19,25 @@ fi
 
 php_connect() {
 	php -r '
-		$dsn = "pgsql:host=" . getenv( "DB_HOST" ) . ";port=" . ( getenv( "DB_PORT" ) ?: "5432" ) . ";dbname=" . getenv( "DB_NAME" );
-		$pdo = new PDO( $dsn, getenv( "DB_USER" ), getenv( "DB_PASS" ), [ PDO::ATTR_TIMEOUT => 5 ] );
+		$ssl = getenv( "DB_SSL" ) === "1" ? ";sslmode=require" : "";
+		$dsn = "pgsql:host=" . getenv( "DB_HOST" ) . ";port=" . ( getenv( "DB_PORT" ) ?: "5432" ) . ";dbname=" . getenv( "DB_NAME" ) . $ssl;
+		$pdo = new PDO( $dsn, getenv( "DB_USER" ), getenv( "DB_PASS" ), [ PDO::ATTR_TIMEOUT => 10 ] );
 		exit( 0 );
 	' >/dev/null 2>&1
 }
 
 php_installed() {
 	php -r '
-		$dsn = "pgsql:host=" . getenv( "DB_HOST" ) . ";port=" . ( getenv( "DB_PORT" ) ?: "5432" ) . ";dbname=" . getenv( "DB_NAME" );
-		$pdo = new PDO( $dsn, getenv( "DB_USER" ), getenv( "DB_PASS" ), [ PDO::ATTR_TIMEOUT => 5 ] );
+		$ssl = getenv( "DB_SSL" ) === "1" ? ";sslmode=require" : "";
+		$dsn = "pgsql:host=" . getenv( "DB_HOST" ) . ";port=" . ( getenv( "DB_PORT" ) ?: "5432" ) . ";dbname=" . getenv( "DB_NAME" ) . $ssl;
+		$pdo = new PDO( $dsn, getenv( "DB_USER" ), getenv( "DB_PASS" ), [ PDO::ATTR_TIMEOUT => 10 ] );
 		$pdo->query( "SELECT 1 FROM site_stats LIMIT 1" );
 		exit( 0 );
 	' >/dev/null 2>&1
 }
 
 echo "Waiting for the database..."
-for _ in $(seq 1 60); do
+for _ in $(seq 1 30); do
 	if php_connect; then
 		break
 	fi
@@ -43,6 +46,14 @@ done
 if ! php_connect; then
 	echo "The database is not reachable." >&2
 	exit 1
+fi
+
+if [ "$DB_SSL" = "1" ]; then
+	SSL_PHP="true"
+	INSTALL_ARGS=( --dbssl )
+else
+	SSL_PHP="false"
+	INSTALL_ARGS=()
 fi
 
 if php_installed; then
@@ -58,7 +69,7 @@ if ( !defined( 'MEDIAWIKI' ) ) {
 \$wgDBname = "${DB_NAME}";
 \$wgDBuser = "${DB_USER}";
 \$wgDBpassword = "${DB_PASS}";
-\$wgDBssl = false;
+\$wgDBssl = ${SSL_PHP};
 \$wgSecretKey = "${WIKI_SECRET_KEY}";
 \$wgUpgradeKey = "${WIKI_UPGRADE_KEY}";
 PHP
@@ -71,6 +82,7 @@ else
 		--dbname="${DB_NAME}" \
 		--dbuser="${DB_USER}" \
 		--dbpass="${DB_PASS}" \
+		"${INSTALL_ARGS[@]}" \
 		--server="https://${RENDER_EXTERNAL_HOSTNAME:-localhost}" \
 		--scriptpath="" \
 		--lang=en \
