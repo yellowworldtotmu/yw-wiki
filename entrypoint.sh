@@ -1,0 +1,105 @@
+#!/bin/bash
+# Start YW Wiki in the container: wait for Postgres, install once, create the
+# admins, then run Apache.
+set -euo pipefail
+
+cd /var/www/html
+
+PORT="${PORT:-10000}"
+DB_PORT="${DB_PORT:-5432}"
+CONF="/var/www/html/LocalSettings.php"
+EXTRA="/usr/local/share/mediawiki/LocalSettings.extra.php"
+ADMINS="yellowworld luma ziad goodguy1080 exyvt btreeg"
+
+if [ -z "${DB_HOST:-}" ]; then
+	echo "DB_HOST is not set. Add the database settings to this service." >&2
+	exit 1
+fi
+
+php_connect() {
+	php -r '
+		$dsn = "pgsql:host=" . getenv( "DB_HOST" ) . ";port=" . ( getenv( "DB_PORT" ) ?: "5432" ) . ";dbname=" . getenv( "DB_NAME" );
+		$pdo = new PDO( $dsn, getenv( "DB_USER" ), getenv( "DB_PASS" ), [ PDO::ATTR_TIMEOUT => 5 ] );
+		exit( 0 );
+	' >/dev/null 2>&1
+}
+
+php_installed() {
+	php -r '
+		$dsn = "pgsql:host=" . getenv( "DB_HOST" ) . ";port=" . ( getenv( "DB_PORT" ) ?: "5432" ) . ";dbname=" . getenv( "DB_NAME" );
+		$pdo = new PDO( $dsn, getenv( "DB_USER" ), getenv( "DB_PASS" ), [ PDO::ATTR_TIMEOUT => 5 ] );
+		$pdo->query( "SELECT 1 FROM site_stats LIMIT 1" );
+		exit( 0 );
+	' >/dev/null 2>&1
+}
+
+echo "Waiting for the database..."
+for _ in $(seq 1 60); do
+	if php_connect; then
+		break
+	fi
+	sleep 2
+done
+if ! php_connect; then
+	echo "The database is not reachable." >&2
+	exit 1
+fi
+
+if php_installed; then
+	echo "The wiki tables exist. Writing the configuration."
+	cat >"$CONF" <<PHP
+<?php
+if ( !defined( 'MEDIAWIKI' ) ) {
+	exit;
+}
+\$wgDBtype = "postgres";
+\$wgDBserver = "${DB_HOST}";
+\$wgDBport = "${DB_PORT}";
+\$wgDBname = "${DB_NAME}";
+\$wgDBuser = "${DB_USER}";
+\$wgDBpassword = "${DB_PASS}";
+\$wgDBssl = false;
+\$wgSecretKey = "${WIKI_SECRET_KEY}";
+\$wgUpgradeKey = "${WIKI_UPGRADE_KEY}";
+PHP
+else
+	echo "Installing MediaWiki."
+	php maintenance/install.php \
+		--dbtype=postgres \
+		--dbserver="${DB_HOST}" \
+		--dbport="${DB_PORT}" \
+		--dbname="${DB_NAME}" \
+		--dbuser="${DB_USER}" \
+		--dbpass="${DB_PASS}" \
+		--server="https://${RENDER_EXTERNAL_HOSTNAME:-localhost}" \
+		--scriptpath="" \
+		--lang=en \
+		--pass="${WIKI_ADMIN_PASS}" \
+		--confpath=/var/www/html \
+		"YW Wiki" "Admin"
+fi
+
+echo "Adding the site settings."
+printf '\n' >>"$CONF"
+cat "$EXTRA" >>"$CONF"
+
+php maintenance/run.php update --quick
+
+echo "Creating the administrator accounts."
+for u in $ADMINS; do
+	key="ADMIN_PASS_$(echo "$u" | tr '[:lower:]' '[:upper:]')"
+	pass="${!key:-}"
+	if [ -n "$pass" ]; then
+		php maintenance/createAndPromote.php --sysop --bureaucrat --interface-admin --force "$u" "$pass" >/dev/null
+		echo "  $u: ready"
+	fi
+done
+
+chown -R www-data:www-data images cache
+
+sed -i "s/^Listen 80\$/Listen ${PORT}/" /etc/apache2/ports.conf
+sed -i "s/<VirtualHost \*:80>/<VirtualHost *:${PORT}>/" /etc/apache2/sites-enabled/000-default.conf
+grep -q "^ServerName" /etc/apache2/apache2.conf || echo "ServerName localhost" >>/etc/apache2/apache2.conf
+
+echo "Starting Apache on port ${PORT}."
+exec apache2-foreground
