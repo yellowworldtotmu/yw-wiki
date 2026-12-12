@@ -43,6 +43,12 @@ $wgGroupPermissions['*']['move'] = false;
 $wgGroupPermissions['user']['move'] = false;
 $wgGroupPermissions['*']['writeapi'] = false;
 $wgGroupPermissions['user']['writeapi'] = false;
+
+// Administrators keep every editing right, including API writes.
+$wgGroupPermissions['sysop']['edit'] = true;
+$wgGroupPermissions['sysop']['createpage'] = true;
+$wgGroupPermissions['sysop']['createtalk'] = true;
+$wgGroupPermissions['sysop']['move'] = true;
 $wgGroupPermissions['sysop']['writeapi'] = true;
 
 $wgEnableUploads = true;
