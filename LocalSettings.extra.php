@@ -43,6 +43,7 @@ $wgGroupPermissions['*']['move'] = false;
 $wgGroupPermissions['user']['move'] = false;
 $wgGroupPermissions['*']['writeapi'] = false;
 $wgGroupPermissions['user']['writeapi'] = false;
+$wgGroupPermissions['sysop']['writeapi'] = true;
 
 $wgEnableUploads = true;
 $wgUseInstantCommons = true;
